@@ -260,6 +260,33 @@ TA_CTX_import_certificate(TA_CTX *ctx, const CVC_CERT *next_cert,
                     ASN1_STRING_length(trust_anchor->body->certificate_holder_reference)) == 0),
             "Current CHR does not match next CAR");
 
+    /* Check chain hierarchy: Only a CVCA may issue CVCA (link) and DV
+     * certificates, a DV may only issue terminal certificates and a terminal
+     * must not issue any certificate */
+    switch (CVC_get_role(trust_anchor->body->chat)) {
+        case CVC_CVCA:
+            break;
+        case CVC_DV:
+        case CVC_DocVer:
+            check(CVC_get_role(next_cert->body->chat) == CVC_Terminal,
+                    "DV may only issue terminal certificates");
+            break;
+        default:
+            check(0, "Current certificate must not issue certificates");
+    }
+
+    /* Below the first certificate under the trust anchor, the terminal type
+     * (IS, AT, ST) must not change */
+    if (ctx->current_cert) {
+        check(trust_anchor->body->chat
+                && trust_anchor->body->chat->terminal_type
+                && next_cert->body->chat
+                && next_cert->body->chat->terminal_type
+                && OBJ_cmp(trust_anchor->body->chat->terminal_type,
+                    next_cert->body->chat->terminal_type) == 0,
+                "Terminal type differs from the issuer's terminal type");
+    }
+
     i = CVC_verify_signature(next_cert,
             OBJ_obj2nid(trust_anchor->body->public_key->oid), ctx->pub_key);
     check((i > 0), "Could not verify current signature");

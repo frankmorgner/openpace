@@ -85,7 +85,9 @@ TA_disable_checks(EAC_CTX *ctx);
  *
  * This function should be used to subsequently verify all certificates of a
  * certificate chain. The signature and date of the certificate are verified
- * using the trust anchor or the most recently imported certificate. The TA
+ * using the trust anchor or the most recently imported certificate, which
+ * must be allowed to issue the certificate (a CVCA issues CVCA, DV and
+ * terminal certificates, a DV issues terminal certificates only). The TA
  * context is adjusted to use domain parameters of the imported certificate. If
  * the chain contains a new trust anchor (i.e. a CVCA certificate), the old
  * trust anchor is replaced when EAC is completed.
