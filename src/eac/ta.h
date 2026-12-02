@@ -131,7 +131,7 @@ TA_STEP4_get_nonce(const EAC_CTX *ctx);
  * @brief Import the nonce from the PICC
  *
  * @param[in,out] ctx EAC context. The nonce is saved in \a ctx
- * @param nonce The nonce to be copied
+ * @param nonce The nonce to be copied (must be 8 bytes long)
  *
  * @return 1 on success or 0 in case of an error
  *
@@ -148,6 +148,12 @@ TA_STEP4_set_nonce(const EAC_CTX *ctx, const BUF_MEM *nonce);
  * @param[in] auxdata (optional) Auxiliary data from PCD
  *
  * @return Signature or NULL in case of an error
+ *
+ * @note The signed data is the plain concatenation of \a opp_pace_eph_pubkey,
+ * the nonce, \a my_ta_eph_pubkey and \a auxdata. If \a opp_pace_eph_pubkey
+ * was received from an untrusted party instead of being computed locally,
+ * the caller must check that its length is the one of a compressed ephemeral
+ * public key for the PICC's PACE domain parameters before signing.
  *
  * @see <a href="http://frankmorgner.github.io/openpace/protocols.html#id3">TA's Protocol Specification</a>
  */
