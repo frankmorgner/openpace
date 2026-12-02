@@ -58,12 +58,13 @@
 /**
  * @brief Public key validation method described in RFC 2631.
  *
- * Verify that DH->pub_key lies within the interval [2,p-1]. If it does not,
+ * Verify that pub_key lies within the interval [2,p-1]. If it does not,
  * the key is invalid.
  * If DH->q exists, compute y^q mod p. If the result == 1, the key is valid.
  * Otherwise the key is invalid.
  *
  * @param[in] dh DH object to use
+ * @param[in] pub_key Public key to validate
  * @param[in] ctx BN_CTX object
  * @param[out] ret Can contain these flags as result:
  * DH_CHECK_PUBKEY_TOO_SMALL (smaller than 2)
@@ -73,7 +74,8 @@
  * @return 1 on success or 0 if an error occurred
  */
 static int
-DH_check_pub_key_rfc(const DH *dh, BN_CTX *ctx, int *ret);
+DH_check_pub_key_rfc(const DH *dh, const BIGNUM *pub_key, BN_CTX *ctx,
+        int *ret);
 #define DH_CHECK_PUBKEY_INVALID        0x04
 
 int
@@ -130,17 +132,17 @@ err:
 }
 
 static int
-DH_check_pub_key_rfc(const DH *dh, BN_CTX *ctx, int *ret)
+DH_check_pub_key_rfc(const DH *dh, const BIGNUM *pub_key, BN_CTX *ctx,
+        int *ret)
 {
     BIGNUM *bn = NULL;
     int ok = 0;
-    const BIGNUM *pub_key, *p, *q, *g;
+    const BIGNUM *p, *q, *g;
 
-    check((dh && ret), "Invalid arguments");
+    check((dh && pub_key && ret), "Invalid arguments");
 
     BN_CTX_start(ctx);
 
-    DH_get0_key(dh, &pub_key, NULL);
     DH_get0_pqg(dh, &p, &q, &g);
 
     /* Verify that y lies within the interval [2,p-1]. */
@@ -264,13 +266,16 @@ dh_generate_key(EVP_PKEY *key, BN_CTX *bn_ctx)
     if (!dh)
         goto err;
 
-    if (!DH_generate_key(dh) || !DH_check_pub_key_rfc(dh, bn_ctx, &suc))
+    if (!DH_generate_key(dh))
+        goto err;
+
+    DH_get0_key(dh, &pub_key, NULL);
+
+    if (!DH_check_pub_key_rfc(dh, pub_key, bn_ctx, &suc))
         goto err;
 
     if (suc)
         goto err;
-
-    DH_get0_key(dh, &pub_key, NULL);
 
     ret = BN_bn2buf(pub_key);
 
@@ -286,6 +291,8 @@ dh_compute_key(EVP_PKEY *key, const BUF_MEM * in, BN_CTX *bn_ctx)
     BUF_MEM * out = NULL;
     BIGNUM * bn = NULL;
     DH *dh = NULL;
+    const BIGNUM *p, *q;
+    int suc;
 
     check(key && in, "Invalid arguments");
 
@@ -297,6 +304,22 @@ dh_compute_key(EVP_PKEY *key, const BUF_MEM * in, BN_CTX *bn_ctx)
     bn = BN_bin2bn((unsigned char *) in->data, in->length, bn);
     if (!bn)
         goto err;
+
+    /* The peer's public key must be validated to prevent small subgroup
+     * attacks, DH_compute_key() of OpenSSL 3 does not do this for us. Without
+     * q the subgroup can't be verified. This is only acceptable for a safe
+     * prime, where the range check rules out the only small subgroup. */
+    DH_get0_pqg(dh, &p, &q, NULL);
+    if (!q) {
+        check(p && BN_num_bits(p) <= 4096, "DH modulus too large");
+        if (!DH_check(dh, &suc))
+            goto err;
+        check(!(suc & (DH_CHECK_P_NOT_PRIME|DH_CHECK_P_NOT_SAFE_PRIME)),
+                "Unable to validate public key");
+    }
+    if (!DH_check_pub_key_rfc(dh, bn, bn_ctx, &suc))
+        goto err;
+    check(!suc, "Invalid public key");
 
     out = BUF_MEM_create(DH_size(dh));
     if (!out)
