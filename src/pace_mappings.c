@@ -357,8 +357,10 @@ ecdh_im_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     BIGNUM * tmp = NULL, *tmp2 = NULL, *bn_inv = NULL;
     BIGNUM * two = NULL, *three = NULL, *four = NULL, *six = NULL;
     BIGNUM * twentyseven = NULL;
+    BIGNUM * order = NULL, *cofactor = NULL;
     EC_KEY *static_key = NULL, *ephemeral_key = NULL;
     EC_POINT *g = NULL;
+    EC_GROUP *group = NULL;
 
     BN_CTX_start(bn_ctx);
 
@@ -382,6 +384,8 @@ ecdh_im_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     twentyseven = BN_CTX_get(bn_ctx);
     tmp = BN_CTX_get(bn_ctx);
     tmp2 = BN_CTX_get(bn_ctx);
+    order = BN_CTX_get(bn_ctx);
+    cofactor = BN_CTX_get(bn_ctx);
     bn_inv = BN_CTX_get(bn_ctx);
     if (!bn_inv)
         goto err;
@@ -462,14 +466,32 @@ ecdh_im_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     ephemeral_key = EC_KEY_dup(static_key);
     if (!ephemeral_key)
         goto err;
-    EVP_PKEY_set1_EC_KEY(ctx->ka_ctx->key, ephemeral_key);
 
-    /* configure the new EC_KEY */
-    g = EC_POINT_new(EC_KEY_get0_group(ephemeral_key));
+    /* Extract group parameters */
+    group = EC_GROUP_dup(EC_KEY_get0_group(static_key));
+    if (!group
+            || !EC_GROUP_get_order(group, order, bn_ctx)
+            || !EC_GROUP_get_cofactor(group, cofactor, bn_ctx))
+        goto err;
+
+    /* map to new generator */
+    g = EC_POINT_new(group);
     if (!g)
         goto err;
-    if (!EC_POINT_set_affine_coordinates(EC_KEY_get0_group(ephemeral_key), g,
-            x, y, bn_ctx))
+    if (!EC_POINT_set_affine_coordinates(group, g, x, y, bn_ctx)
+            /* the generator must lie in the subgroup of the given order */
+            || !EC_POINT_mul(group, g, NULL, g, cofactor, bn_ctx))
+        goto err;
+    check(!EC_POINT_is_at_infinity(group, g), "Bad EC generator");
+
+    /* configure the new EC_KEY */
+    if (!EC_GROUP_set_generator(group, g, order, cofactor)
+            || !EC_GROUP_check(group, bn_ctx)
+            || !EC_KEY_set_group(ephemeral_key, group))
+        goto err;
+
+    /* Copy ephemeral key to context structure */
+    if (!EVP_PKEY_set1_EC_KEY(ctx->ka_ctx->key, ephemeral_key))
         goto err;
 
     ret = 1;
@@ -487,6 +509,8 @@ err:
         EC_KEY_free(static_key);
     if (ephemeral_key)
         EC_KEY_free(ephemeral_key);
+    if (group)
+        EC_GROUP_clear_free(group);
 
     return ret;
 }
