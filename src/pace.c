@@ -96,6 +96,13 @@ PACE_STEP2_dec_nonce(const EAC_CTX * ctx, const PACE_SEC * pi,
     check((ctx && ctx->pace_ctx && ctx->pace_ctx->ka_ctx && ctx->pace_ctx->ka_ctx->cipher),
         "Invalid arguments");
 
+    /* At least one block: an empty nonce makes s = 0 for every password.
+     * At most 256 bits: s is the exponent or scalar of the mapping. */
+    check((enc_nonce && enc_nonce->length
+                >= (size_t) EVP_CIPHER_block_size(ctx->pace_ctx->ka_ctx->cipher)
+                && enc_nonce->length <= 32),
+            "Invalid encrypted nonce");
+
     key = kdf_pi(pi, NULL, ctx->pace_ctx->ka_ctx, ctx->md_ctx);
     check(key, "Key derivation function failed");
 

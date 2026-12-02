@@ -863,6 +863,9 @@ int main(int argc, char *argv[])
                     || nid == NID_id_TA_RSA_PSS_SHA_1
                     || nid == NID_id_TA_RSA_PSS_SHA_256
                     || nid == NID_id_TA_RSA_PSS_SHA_512) {
+                cert->body->public_key = CVC_PUBKEY_new();
+                if (!cert->body->public_key)
+                    goto err;
                 /* copy only the public key without explicit parameters */
                 cert->body->public_key->oid = OBJ_dup(request->body->public_key->oid);
                 cert->body->public_key->cont1 = ASN1_OCTET_STRING_dup(request->body->public_key->cont1);

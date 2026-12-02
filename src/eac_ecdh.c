@@ -170,6 +170,8 @@ ecdh_compute_key(EVP_PKEY *key, const BUF_MEM * in, BN_CTX *bn_ctx)
     if(!EC_POINT_oct2point(group, ecp, (unsigned char *) in->data, in->length,
             bn_ctx))
         goto err;
+    /* the point at infinity has a valid encoding, but is not a public key */
+    check(!EC_POINT_is_at_infinity(group, ecp), "Invalid public key");
 
     /* get buffer in required size */
     out = BUF_MEM_create(EC_POINT_point2oct(group, ecp, EC_KEY_get_conv_form(ecdh),
@@ -179,7 +181,8 @@ ecdh_compute_key(EVP_PKEY *key, const BUF_MEM * in, BN_CTX *bn_ctx)
 
     /* copy data and set length */
     out->length = ECDH_compute_key(out->data, out->max, ecp, ecdh, NULL);
-    if ((int) out->length < 0)
+    /* failure is signalled with 0 (or -1 with OpenSSL < 1.1.0) */
+    if ((int) out->length <= 0)
         goto err;
 
     EC_POINT_free(ecp);

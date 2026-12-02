@@ -152,7 +152,8 @@ BUF_MEM * PACE_STEP1_enc_nonce(const EAC_CTX * ctx, const PACE_SEC * pi);
  *
  * @param[in,out] ctx EAC context The decrypted nonce is saved in \a ctx.
  * @param[in] pi Shared secret for PACE
- * @param[in] enc_nonce Encrypted nonce from the other party
+ * @param[in] enc_nonce Encrypted nonce from the other party. Must be between
+ * one block of the cipher and 32 bytes in length.
  *
  * @return 1 on success or 0 in case of an error
  *

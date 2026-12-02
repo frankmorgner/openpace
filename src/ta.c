@@ -173,6 +173,9 @@ TA_STEP4_set_nonce(const EAC_CTX *ctx, const BUF_MEM *nonce) {
     int r = 0;
 
     check(ctx && ctx->ta_ctx && nonce, "Invalid arguments");
+    /* The data to be signed is concatenated without length fields. A nonce
+     * of any other length would shift the position of Comp(~PK_PCD). */
+    check(nonce->length == TA_NONCE_SIZE, "Invalid nonce length");
 
     if (ctx->ta_ctx->nonce)
       BUF_MEM_free(ctx->ta_ctx->nonce);

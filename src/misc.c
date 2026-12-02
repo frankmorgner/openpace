@@ -192,6 +192,7 @@ int ecdh_compute_key_point(void *out, size_t outlen, const EC_POINT *pub_key,
 
     check((EC_POINT_mul(group, tmp, NULL, pub_key, priv_key, ctx)),
             "Arithmetic error");
+    check(!EC_POINT_is_at_infinity(group, tmp), "Invalid shared secret");
 
     buflen = EC_POINT_point2oct(group, tmp, EC_KEY_get_conv_form(ecdh), NULL,
             0, ctx);
