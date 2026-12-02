@@ -80,7 +80,9 @@ void CA_disable_passive_authentication(EAC_CTX *ctx);
 /**
  * @brief Extract the public key from a EF.CardSecurity file
  *
- * Perform passive authentication if required.
+ * Perform passive authentication if required. The public key is only returned
+ * if the CA domain parameters of \a ctx match the ones signed in
+ * \a ef_cardsecurity.
  *
  * @param[in] ctx EAC context
  * @param[in] ef_cardsecurity buffer containing the ASN.1 encoded EF.CardSecurity

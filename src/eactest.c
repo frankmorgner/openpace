@@ -3656,6 +3656,15 @@ test_ef_cardsecurity_parsing(const struct tc_ef_cardsecurity tc)
     pubkey = CA_get_pubkey(ctx, (unsigned char *) tc.ef_cardsecurity.data, tc.ef_cardsecurity.length);
     CHECK(1, pubkey, "Parsed EF.CardSecurity");
 
+    /* The public key must not be returned for use with domain parameters
+     * other than the signed ones (none of the test vectors uses secp192r1) */
+    BUF_MEM_free(pubkey);
+    pubkey = NULL;
+    CHECK(0, EVP_PKEY_set_std_dp(ctx->ca_ctx->ka_ctx->key, 8),
+            "Changed CA domain parameters");
+    pubkey = CA_get_pubkey(ctx, (unsigned char *) tc.ef_cardsecurity.data, tc.ef_cardsecurity.length);
+    CHECK(1, !pubkey, "Rejected CA domain parameters not matching EF.CardSecurity");
+
     failed = 0;
 
 err:

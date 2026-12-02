@@ -219,6 +219,14 @@ CA_get_pubkey(const EAC_CTX *ctx,
             && signed_ctx && signed_ctx->ca_ctx && signed_ctx->ca_ctx->ka_ctx,
             "Could not parse EF.CardSecurity");
 
+    /* The key agreement is done with the domain parameters of ctx, which may
+     * come from the unsigned EF.CardAccess. The public key is only authentic
+     * together with the domain parameters it was signed with. */
+    check(ctx->ca_ctx->ka_ctx && ctx->ca_ctx->ka_ctx->key
+            && EVP_PKEY_cmp_parameters(ctx->ca_ctx->ka_ctx->key,
+                signed_ctx->ca_ctx->ka_ctx->key) == 1,
+            "Domain parameters do not match EF.CardSecurity");
+
     pubkey = get_pubkey(signed_ctx->ca_ctx->ka_ctx->key, signed_ctx->bn_ctx);
 
 err:
