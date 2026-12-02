@@ -326,7 +326,7 @@ dh_compute_key(EVP_PKEY *key, const BUF_MEM * in, BN_CTX *bn_ctx)
         goto err;
 
     out->length = DH_compute_key((unsigned char *) out->data, bn, dh);
-    if ((int) out->length < 0)
+    if ((int) out->length <= 0)
         goto err;
 
     BN_clear_free(bn);
