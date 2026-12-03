@@ -271,7 +271,6 @@ BUF_MEM_dup(const BUF_MEM * in)
     check(out, "Failed to allocate memory");
 
     memcpy(out->data, in->data, in->length);
-    out->max = in->max;
 
 err:
     return out;
