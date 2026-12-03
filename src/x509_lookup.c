@@ -58,32 +58,39 @@
 
 /** @brief Directory for \c EAC_get_default_csca_lookup() */
 static char x509_default_dir[PATH_MAX];
+/** @brief Trust store for \c EAC_get_default_csca_lookup(), loaded on demand
+ * from \c x509_default_dir */
+static X509_STORE *x509_default_store = NULL;
 
 void EAC_set_x509_default_dir(const char *default_dir)
 {
     if (default_dir) {
         strncpy(x509_default_dir, default_dir, (sizeof x509_default_dir) - 1);
         x509_default_dir[(sizeof x509_default_dir) - 1] = '\0';
+
+        /* the trust store holds the trust anchors of the previous directory,
+         * drop it so that the next lookup uses the new directory */
+        X509_STORE_free(x509_default_store);
+        x509_default_store = NULL;
     }
 }
 
 static X509_STORE *X509_default_lookup(unsigned long issuer_name_hash)
 {
-    static X509_STORE *store = NULL;
+    if (!x509_default_store) {
+        x509_default_store = X509_STORE_new();
+        check(x509_default_store, "Failed to create trust store");
 
-    if (!store) {
-        store = X509_STORE_new();
-        check(store, "Failed to create trust store");
-
-        if (!X509_STORE_load_locations(store, NULL, x509_default_dir)) {
+        if (!X509_STORE_load_locations(x509_default_store, NULL,
+                    x509_default_dir)) {
             log_err("Failed to load trusted certificates");
-            X509_STORE_free(store);
-            store = NULL;
+            X509_STORE_free(x509_default_store);
+            x509_default_store = NULL;
         }
     }
 
 err:
-    return store;
+    return x509_default_store;
 }
 
 X509_lookup_csca_cert EAC_get_default_csca_lookup(void)
