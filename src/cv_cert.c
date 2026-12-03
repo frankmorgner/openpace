@@ -770,7 +770,7 @@ CVC_verify_authentication_request_signatures(EAC_CTX *ctx,
     unsigned char *request = NULL;
     int request_len;
     BUF_MEM *outer_signature = NULL, *data = NULL;
-    const CVC_CERT *trust_anchor = NULL;
+    CVC_CERT *trust_anchor = NULL;
 
     if (!ctx || !ctx->ta_ctx || !ctx->ta_ctx->lookup_cvca_cert || !authentication
             || !authentication->request || !authentication->outer_signature
@@ -823,6 +823,8 @@ err:
         BUF_MEM_free(data);
     if (outer_signature)
         BUF_MEM_free(outer_signature);
+    if (trust_anchor)
+        CVC_CERT_free(trust_anchor);
 
     return r;
 }

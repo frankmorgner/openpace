@@ -117,7 +117,8 @@ static int print_cvc(int disable_verification,
     }
 
     if (csr_data && csr_len) {
-        CVC_CERT_REQUEST *request_to_verify = NULL;
+        int verified = -1;
+
         p = csr_data;
         if (d2i_CVC_CERT_REQUEST(&request, &p, csr_len)) {
             puts("Certificate Request:");
@@ -134,11 +135,17 @@ static int print_cvc(int disable_verification,
                 err("could not print certificate authentication request");
         }
         if (request) {
-            request_to_verify = request;
+            verified = CVC_verify_request_signature(request);
         } else if (authentication) {
-            request_to_verify = authentication->request;
+            /* an authentication request is only verified if its outer
+             * signature can be verified with the certificate referenced by
+             * the outer CAR in addition to the request's inner signature */
+            EAC_CTX *ctx = EAC_CTX_new();
+            verified = CVC_verify_authentication_request_signatures(ctx,
+                    authentication);
+            EAC_CTX_clear_free(ctx);
         }
-        if (1 == CVC_verify_request_signature(request_to_verify)) {
+        if (1 == verified) {
             puts("certificate request verified");
         } else {
             puts("certificate request not verified");
