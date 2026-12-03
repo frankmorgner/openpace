@@ -566,7 +566,7 @@ EAC_CTX_init_ef_cardaccess(const unsigned char * in, size_t in_len,
                 goto err;
             }
 
-            if (!aid2pkey(&ctx->pace_ctx->static_key, tmp_dp_info->aid, ctx->bn_ctx))
+            if (!aid2pkey(&pace_ctx->static_key, tmp_dp_info->aid, ctx->bn_ctx))
                 goto err;
 
         } else if (nid == NID_id_TA) {
