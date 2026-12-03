@@ -183,6 +183,9 @@ TA_CTX_set_parameters(TA_CTX *ctx, const CVC_CERT *cert,
         check(pub, "Failed to create public key");
         check(CVC_pubkey2pkey(cert, bn_ctx, pub),
                 "Failed to extract public key");
+        /* pub is a new object, so the current key has to be freed. */
+        if (ctx->pub_key)
+            EVP_PKEY_free(ctx->pub_key);
     } else {
         /* ctx->pub might be NULL (in case of a CVCA certificate). */
         pub = CVC_pubkey2pkey(cert, bn_ctx, ctx->pub_key);
