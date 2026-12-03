@@ -918,42 +918,46 @@ err:
 BUF_MEM *
 get_pubkey(EVP_PKEY *key, BN_CTX *bn_ctx)
 {
-    BUF_MEM *out;
-    DH *dh;
-    EC_KEY *ec;
+    BUF_MEM *out = NULL;
+    DH *dh = NULL;
+    EC_KEY *ec = NULL;
     const EC_POINT *ec_pub;
     const BIGNUM *dh_pub_key;
 
-    check_return(key, "invalid arguments");
+    check(key, "invalid arguments");
 
     switch (EVP_PKEY_base_id(key)) {
         case EVP_PKEY_DH:
         case EVP_PKEY_DHX:
             dh = EVP_PKEY_get1_DH(key);
-            check_return(dh, "no DH key");
+            check(dh, "no DH key");
 
             DH_get0_key(dh, &dh_pub_key, NULL);
             out = BN_bn2buf(dh_pub_key);
-
-            DH_free(dh);
             break;
 
         case EVP_PKEY_EC:
             ec = EVP_PKEY_get1_EC_KEY(key);
-            check_return(ec, "no EC key");
+            check(ec, "no EC key");
 
             ec_pub = EC_KEY_get0_public_key(ec);
-            check_return(ec_pub, "no EC public key");
+            check(ec_pub, "no EC public key");
 
             out = EC_POINT_point2mem(ec, bn_ctx, ec_pub);
-
-            EC_KEY_free(ec);
             break;
 
         default:
             log_err("unknown type of key");
-            return NULL;
+            goto err;
     }
+
+err:
+    /* Decrease the reference count, the keys are still available in the
+     * EVP_PKEY structure */
+    if (dh)
+        DH_free(dh);
+    if (ec)
+        EC_KEY_free(ec);
 
     return out;
 }
