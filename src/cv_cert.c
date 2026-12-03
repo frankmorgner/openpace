@@ -582,7 +582,7 @@ int
 CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
         BN_CTX *bn_ctx, EVP_PKEY *key)
 {
-    EC_KEY *ec = NULL;
+    EC_KEY *ec = NULL, *tmp = NULL;
     const EC_GROUP *group;
     EC_POINT *point = NULL;
     int ok = 0;
@@ -627,6 +627,11 @@ CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
         ec = EVP_PKEY_get1_EC_KEY(key);
         check(ec, "Failed to extract domain parameters");
 
+        /* Validate the public point with a copy of the key, so that key is
+         * left unchanged if the point is rejected. */
+        tmp = EC_KEY_dup(ec);
+        check(tmp, "Failed to copy domain parameters");
+
         group = EC_KEY_get0_group(ec);
         point = EC_POINT_new(group);
         check(point
@@ -634,8 +639,9 @@ CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
                     ASN1_STRING_get0_data(public_key->cont6),
                     ASN1_STRING_length(public_key->cont6),
                     bn_ctx)
-                && EC_KEY_set_public_key(ec, point)
-                && EC_KEY_check_key(ec),
+                && EC_KEY_set_public_key(tmp, point)
+                && EC_KEY_check_key(tmp)
+                && EC_KEY_set_public_key(ec, point),
                 "Internal error");
 
         ok = 1;
@@ -644,6 +650,8 @@ CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
 err:
     if (point)
         EC_POINT_free(point);
+    if (tmp)
+        EC_KEY_free(tmp);
     if (ec)
         EC_KEY_free(ec);
 

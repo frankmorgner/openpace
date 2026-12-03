@@ -294,6 +294,10 @@ TA_CTX_import_certificate(TA_CTX *ctx, const CVC_CERT *next_cert,
             OBJ_obj2nid(trust_anchor->body->public_key->oid), ctx->pub_key);
     check((i > 0), "Could not verify current signature");
 
+    /* Only a certificate with a usable public key becomes part of the chain */
+    check(TA_CTX_set_parameters(ctx, next_cert, bn_ctx),
+            "Could not use certificate's public key");
+
     /* Certificate has been verified as next part of the chain */
     if (ctx->current_cert) {
         if (trust_anchor == ctx->current_cert)
@@ -313,7 +317,7 @@ TA_CTX_import_certificate(TA_CTX *ctx, const CVC_CERT *next_cert,
             goto err;
     }
 
-    ok = TA_CTX_set_parameters(ctx, next_cert, bn_ctx);
+    ok = 1;
 
 err:
     if (trust_anchor && trust_anchor != ctx->current_cert
