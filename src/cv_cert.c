@@ -1110,29 +1110,34 @@ certificate_description_print(BIO *bio,
         return 0;
 
     if (!BIO_indent(bio, indent, 80)
-            || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[0],
-                ASN1_STRING_get0_data(desc->issuerName)))
+            || !BIO_printf(bio, "%s\t", cert_desc_field_strings[0])
+            || 0 > ASN1_STRING_print_ex(bio, desc->issuerName, ASN1_STRFLGS_RFC2253)
+            || !BIO_puts(bio, "\n"))
         return 0;
     if (desc->issuerURL) {
         if (!BIO_indent(bio, indent, 80)
-                || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[1],
-                    ASN1_STRING_get0_data(desc->issuerURL)))
+                || !BIO_printf(bio, "%s\t", cert_desc_field_strings[1])
+                || 0 > ASN1_STRING_print_ex(bio, desc->issuerURL, ASN1_STRFLGS_RFC2253)
+                || !BIO_puts(bio, "\n"))
             return 0;
     }
     if (!BIO_indent(bio, indent, 80)
-            || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[2],
-                ASN1_STRING_get0_data(desc->subjectName)))
+            || !BIO_printf(bio, "%s\t", cert_desc_field_strings[2])
+            || 0 > ASN1_STRING_print_ex(bio, desc->subjectName, ASN1_STRFLGS_RFC2253)
+            || !BIO_puts(bio, "\n"))
         return 0;
     if (desc->subjectURL) {
         if (!BIO_indent(bio, indent, 80)
-                || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[3],
-                    ASN1_STRING_get0_data(desc->subjectURL)))
+                || !BIO_printf(bio, "%s\t", cert_desc_field_strings[3])
+                || 0 > ASN1_STRING_print_ex(bio, desc->subjectURL, ASN1_STRFLGS_RFC2253)
+                || !BIO_puts(bio, "\n"))
             return 0;
     }
     if (desc->redirectURL) {
         if (!BIO_indent(bio, indent, 80)
-                || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[4],
-                    ASN1_STRING_get0_data(desc->redirectURL)))
+                || !BIO_printf(bio, "%s\t", cert_desc_field_strings[4])
+                || 0 > ASN1_STRING_print_ex(bio, desc->redirectURL, ASN1_STRFLGS_RFC2253)
+                || !BIO_puts(bio, "\n"))
             return 0;
     }
     if (desc->commCertificates) {
@@ -1144,7 +1149,8 @@ certificate_description_print(BIO *bio,
             for (i = 0; i < count; i++) {
                 s = sk_value((_STACK*) desc->commCertificates->values, i);
                 if (!BIO_puts(bio, "\n")
-                        || !BIO_dump_indent(bio, (const char *) ASN1_STRING_get0_data(s), ASN1_STRING_length(s), indent+2))
+                        || !BIO_indent(bio, indent+2, 80)
+                        || 0 > ASN1_STRING_print_ex(bio, s, ASN1_STRFLGS_RFC2253))
                     return 0;
             }
         }
@@ -1154,9 +1160,9 @@ certificate_description_print(BIO *bio,
     if (nid == NID_id_plainFormat) {
         if (desc->termsOfUsage) {
             if (!BIO_indent(bio, indent, 80)
-                    || !BIO_printf(bio, "%s\n%.*s\n", cert_desc_field_strings[5],
-                        ASN1_STRING_length(desc->termsOfUsage),
-                        ASN1_STRING_get0_data(desc->termsOfUsage)))
+                    || !BIO_printf(bio, "%s\n", cert_desc_field_strings[5])
+                    || 0 > ASN1_STRING_print_ex(bio, desc->termsOfUsage, ASN1_STRFLGS_RFC2253)
+                    || !BIO_puts(bio, "\n"))
                 return 0;
         }
         ret = 1;
