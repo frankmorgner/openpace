@@ -218,7 +218,10 @@ cipher_no_pad(KA_CTX *ctx, EVP_CIPHER_CTX *cipher_ctx, const BUF_MEM *key_enc, c
     BUF_MEM *out = NULL;
     EVP_CIPHER_CTX *tmp_ctx = NULL;
 
-    check(ctx, "Invalid arguments");
+    check((ctx && ctx->cipher && key_enc), "Invalid arguments");
+
+    check((key_enc->length >= (size_t) EVP_CIPHER_key_length(ctx->cipher)),
+            "Key is too short");
 
     if (cipher_ctx)
         tmp_ctx = cipher_ctx;
