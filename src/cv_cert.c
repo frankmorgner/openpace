@@ -388,8 +388,12 @@ CVC_d2i_CVC_CERT(CVC_CERT **cert, const unsigned char **in, long len)
     return ret;
 
 err:
-    if(ret && !cert) {
+    if (ret) {
+        /* Behave like d2i_CVC_CERT() on failure: free the rejected
+         * certificate and don't leave a pointer to it in *cert */
         CVC_CERT_free(ret);
+        if (cert)
+            *cert = NULL;
     }
 
     return NULL;
