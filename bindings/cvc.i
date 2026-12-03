@@ -401,7 +401,8 @@ err:
         if (!bio)
             goto err;
 
-        cvc_chat_print_authorizations(bio, chat, 0);
+        if (!cvc_chat_print_authorizations(bio, chat, 0))
+            goto err;
 
         tmp = BIO_ctrl_pending(bio);
         if (tmp < 0)
