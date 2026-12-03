@@ -1261,7 +1261,10 @@ static int CVC_eckey2pubkey(int all_parameters,
     BIGNUM *a_bn = NULL, *b_bn = NULL, *bn = NULL;
     BUF_MEM *Y_buf = NULL, *G_buf = NULL;
 
-    check(out && key && bn_ctx, "Invalid Arguments");
+    if (!out || !key || !bn_ctx) {
+        log_err("Invalid Arguments");
+        return 0;
+    }
 
     BN_CTX_start(bn_ctx);
     ec = EVP_PKEY_get1_EC_KEY(key);

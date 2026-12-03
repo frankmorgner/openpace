@@ -139,9 +139,9 @@ DH_check_pub_key_rfc(const DH *dh, const BIGNUM *pub_key, BN_CTX *ctx,
     int ok = 0;
     const BIGNUM *p, *q, *g;
 
-    check((dh && pub_key && ret), "Invalid arguments");
-
     BN_CTX_start(ctx);
+
+    check((dh && pub_key && ret), "Invalid arguments");
 
     DH_get0_pqg(dh, &p, &q, &g);
 
@@ -218,7 +218,7 @@ DH_get_order(const DH *dh, BN_CTX *ctx)
     BIGNUM *order = NULL, *bn = NULL;
     const BIGNUM *p, *g;
 
-    check(dh && ctx, "Invalid argument");
+    check_return(dh && ctx, "Invalid argument");
 
     BN_CTX_start(ctx);
 

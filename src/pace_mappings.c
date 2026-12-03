@@ -77,9 +77,9 @@ dh_gm_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     DH *static_key = NULL, *ephemeral_key = NULL;
     const BIGNUM *p, *q, *g;
 
-    check(ctx && ctx->static_key && s && ctx->ka_ctx, "Invalid arguments");
-
     BN_CTX_start(bn_ctx);
+
+    check(ctx && ctx->static_key && s && ctx->ka_ctx, "Invalid arguments");
 
     static_key = EVP_PKEY_get1_DH(ctx->static_key);
     if (!static_key)
@@ -164,12 +164,12 @@ dh_im_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     const BIGNUM *p, *g;
     DH *static_key = NULL, *ephemeral_key = NULL;
 
+    BN_CTX_start(bn_ctx);
+
     check((ctx && in && ctx->ka_ctx), "Invalid arguments");
     if (in->length < (size_t) EVP_CIPHER_key_length(ctx->ka_ctx->cipher)
             || !ctx->static_key)
         goto err;
-
-    BN_CTX_start(bn_ctx);
 
     static_key = EVP_PKEY_get1_DH(ctx->static_key);
     if (!static_key)

@@ -729,7 +729,7 @@ Comp(EVP_PKEY *key, const BUF_MEM *pub, BN_CTX *bn_ctx, EVP_MD_CTX *md_ctx)
     EC_KEY *ec = NULL;
     BIGNUM *x = NULL, *y = NULL;
 
-    check((key && pub), "Invalid arguments");
+    check_return((key && pub), "Invalid arguments");
 
     BN_CTX_start(bn_ctx);
     switch (EVP_PKEY_base_id(key)) {
