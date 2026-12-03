@@ -396,7 +396,9 @@ aid2pkey(EVP_PKEY **key, ALGORITHM_IDENTIFIER *aid, BN_CTX *bn_ctx)
         *key = tmp_key;
 
 err:
-    if (tmp_key && tmp_key != ret) {
+    /* On error, only free a key that was allocated here. A key passed in
+     * by the caller is still owned (and later freed) by the caller. */
+    if (tmp_key && tmp_key != ret && (!key || tmp_key != *key)) {
         EVP_PKEY_free(tmp_key);
     }
 

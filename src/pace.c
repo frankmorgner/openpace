@@ -53,6 +53,7 @@
 #include "eac_util.h"
 #include "misc.h"
 #include "pace_mappings.h"
+#include "ssl_compat.h"
 #include <eac/eac.h>
 #include <eac/pace.h>
 #include <openssl/crypto.h>
@@ -156,20 +157,29 @@ int
 PACE_STEP3B_compute_shared_secret(const EAC_CTX * ctx, const BUF_MEM * in)
 {
     int r = 0;
+    EVP_PKEY *opp_key = NULL;
+    BUF_MEM *opp_pubkey = NULL;
 
     check((ctx  && ctx->pace_ctx  && ctx->pace_ctx->ka_ctx
             && ctx->pace_ctx->ka_ctx->compute_key && in), "Invalid arguments");
 
     /* Check if the new public key is different from the other party's public
      * key.  Note that this check is only required since TR-03110 v2.02, but it
-     * makes sense to always check this... */
-    if (!ctx->pace_ctx->my_eph_pubkey
-               || (in->length == ctx->pace_ctx->my_eph_pubkey->length
-                && memcmp(in->data, ctx->pace_ctx->my_eph_pubkey->data,
-                    in->length) == 0)) {
-        log_err("Bad DH or ECKEY object");
-        goto err;
-    }
+     * makes sense to always check this...
+     * The same key has more than one encoding (compressed, uncompressed or
+     * hybrid EC point, DH key with leading zeros), so the received key is
+     * decoded and compared in the encoding used for our own key. */
+    check(ctx->pace_ctx->my_eph_pubkey, "Bad DH or ECKEY object");
+    opp_key = EVP_PKEY_dup(ctx->pace_ctx->ka_ctx->key);
+    check(opp_key && EVP_PKEY_set_keys(opp_key, NULL, 0,
+                (const unsigned char *) in->data, in->length, ctx->bn_ctx),
+            "Bad DH or ECKEY object");
+    opp_pubkey = get_pubkey(opp_key, ctx->bn_ctx);
+    check(opp_pubkey
+            && (opp_pubkey->length != ctx->pace_ctx->my_eph_pubkey->length
+                || memcmp(opp_pubkey->data, ctx->pace_ctx->my_eph_pubkey->data,
+                    opp_pubkey->length) != 0),
+            "Bad DH or ECKEY object");
 
 
     check(KA_CTX_compute_key(ctx->pace_ctx->ka_ctx, in, ctx->bn_ctx),
@@ -178,6 +188,10 @@ PACE_STEP3B_compute_shared_secret(const EAC_CTX * ctx, const BUF_MEM * in)
     r = 1;
 
 err:
+    if (opp_pubkey)
+        BUF_MEM_free(opp_pubkey);
+    EVP_PKEY_free(opp_key);
+
     return r;
 }
 
