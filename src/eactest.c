@@ -3723,6 +3723,7 @@ test_cv_cert_parsing(const struct cv_cert tc)
     CVC_CERTIFICATE_DESCRIPTION *desc = NULL;
     CVC_CERT_REQUEST *request = NULL;
     CVC_CERT_AUTHENTICATION_REQUEST *authentication_request = NULL;
+    unsigned char *bad_desc = NULL;
     const unsigned char *p;
     int failed = 1;
 
@@ -3743,6 +3744,14 @@ test_cv_cert_parsing(const struct cv_cert tc)
     if (tc.cv_cert && tc.cv_cert_len && tc.cv_cert_desc && tc.cv_cert_desc_len) {
         CHECK(1, 1 == CVC_check_description(cvc_cert, tc.cv_cert_desc, tc.cv_cert_desc_len),
                 "Certificate Description matches Certificate");
+
+        /* A modified description is a mismatch (0), not an error (-1) */
+        bad_desc = OPENSSL_malloc(tc.cv_cert_desc_len);
+        CHECK(0, bad_desc, "Copied Certificate Description");
+        memcpy(bad_desc, tc.cv_cert_desc, tc.cv_cert_desc_len);
+        bad_desc[tc.cv_cert_desc_len - 1] ^= 0xff;
+        CHECK(1, 0 == CVC_check_description(cvc_cert, bad_desc, tc.cv_cert_desc_len),
+                "Modified Certificate Description doesn't match Certificate");
     }
 
     if (tc.cv_cert_request && tc.cv_cert_request_len) {
@@ -3775,6 +3784,8 @@ err:
         }
     }
 
+    if (bad_desc)
+        OPENSSL_free(bad_desc);
     if (desc)
         CVC_CERTIFICATE_DESCRIPTION_free(desc);
     if (cvc_cert)

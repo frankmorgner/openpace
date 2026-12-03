@@ -1242,6 +1242,8 @@ CVC_check_description(const CVC_CERT *cv, const unsigned char *cert_desc_in,
         /* Compare it with the hash in the certificate */
         if (!memcmp(desc_hash->data, ASN1_STRING_get0_data(hash_check), desc_hash->length))
             ret = 1;
+        else
+            ret = 0;
     } else
         ret = 0;
 

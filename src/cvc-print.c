@@ -109,10 +109,10 @@ static int print_cvc(int disable_verification,
     }
 
     if (cvc && desc_data && desc_len) {
-        if (!CVC_check_description(cvc, desc_data, desc_len)) {
-            puts("certificate description doesn't match certificate");
-        } else {
+        if (1 == CVC_check_description(cvc, desc_data, desc_len)) {
             puts("certificate description matches certificate");
+        } else {
+            puts("certificate description doesn't match certificate");
         }
     }
 
