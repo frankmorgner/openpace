@@ -336,16 +336,22 @@ TA_CTX_set_trust_anchor(TA_CTX *ctx, const CVC_CERT *trust_anchor,
 
     check(ctx, "Invalid Parameters");
 
+    /* Certificates verified with the previous trust anchor are not valid for
+     * the new one, even if setting it fails below. */
+    if (ctx->current_cert) {
+        CVC_CERT_free(ctx->current_cert);
+        ctx->current_cert = NULL;
+    }
+    if (ctx->new_trust_anchor) {
+        CVC_CERT_free(ctx->new_trust_anchor);
+        ctx->new_trust_anchor = NULL;
+    }
+
     if (ctx->trust_anchor)
         CVC_CERT_free(ctx->trust_anchor);
     ctx->trust_anchor = CVC_CERT_dup(trust_anchor);
     if (!ctx->trust_anchor)
         goto err;
-
-    if (ctx->current_cert) {
-        CVC_CERT_free(ctx->current_cert);
-        ctx->current_cert = NULL;
-    }
 
     ok = TA_CTX_set_parameters(ctx, trust_anchor, bn_ctx);
 
