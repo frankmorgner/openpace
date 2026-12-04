@@ -68,6 +68,11 @@ extern void BUF_MEM_clear_free(BUF_MEM *b);
     $1 = (char *) JCALL2(GetByteArrayElements, jenv, $input, 0);
     $2 = (size_t)    JCALL1(GetArrayLength,    jenv, $input);
 }
+/* Release the array elements after the call, the input is only read */
+%typemap(freearg) (char *BYTE, size_t LENGTH) {
+    if ($1)
+        JCALL3(ReleaseByteArrayElements, jenv, $input, (jbyte *) $1, JNI_ABORT);
+}
 %typemap(jni)    (char *BYTE, size_t LENGTH) "jbyteArray"
 %typemap(jtype)  (char *BYTE, size_t LENGTH) "byte[]"
 %typemap(jstype) (char *BYTE, size_t LENGTH) "byte[]"

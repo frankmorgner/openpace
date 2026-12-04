@@ -2342,6 +2342,30 @@ static const struct pace_secret dynamic_pace_secrets[] = {
     },
     { PACE_RAW, pace_raw },
 };
+
+struct mrz_test {
+    /* lines of the MRZ, concatenated */
+    const char *mrz;
+    /* SHA-1 of document number, date of birth and date of expiry */
+    const char *encoded;
+};
+static const struct mrz_test mrz_tests[] = {
+    {   /* TD1, MRZ of the PACE worked examples in ICAO Doc 9303 Part 11 */
+        "IDD<<T220001293<<<<<<<<<<<<<<<6408125<1010318D<<<<<<<<<<<<<<MUSTERMANN<<ERIKA<<<<<<<<<<<<<",
+        "\x7E\x2D\x2A\x41\xC7\x4E\xA0\xB3\x8C\xD3"
+        "\x6F\x86\x39\x39\xBF\xA8\xE9\x03\x2A\xAD"
+    },
+    {   /* TD2, specimen of ICAO Doc 9303 Part 6 */
+        "I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<D231458907UTO7408122F1204159<<<<<<<6",
+        "\x3C\x4E\x2E\xDB\x7B\xE8\x94\xF5\x4F\xA2"
+        "\xCC\x9A\x04\xEF\x09\xD0\x88\x75\x26\xA3"
+    },
+    {   /* TD3, MRZ of the BAC worked example in ICAO Doc 9303 Part 11 */
+        "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<L898902C<3UTO6908061F9406236ZE184226B<<<<<14",
+        "\x23\x9A\xB9\xCB\x28\x2D\xAF\x66\x23\x1D"
+        "\xC5\xA4\xDF\x6B\xFB\xAE\xDF\x47\x75\x65"
+    },
+};
 /******************************************************************************/
 
 /***************************** Helper functions *******************************/
@@ -3713,6 +3737,27 @@ err:
     return failed;
 }
 
+/* Try to encode an MRZ as password for PACE */
+static int
+test_mrz_encoding(const struct mrz_test tc)
+{
+    int failed = 1;
+    PACE_SEC *sec = NULL;
+
+    sec = PACE_SEC_new(tc.mrz, strlen(tc.mrz), PACE_MRZ);
+    CHECK(1, sec && sec->encoded
+            && sec->encoded->length == SHA_DIGEST_LENGTH
+            && memcmp(sec->encoded->data, tc.encoded, SHA_DIGEST_LENGTH) == 0,
+            "Encoded MRZ");
+
+    failed = 0;
+
+err:
+    PACE_SEC_clear_free(sec);
+
+    return failed;
+}
+
 /* Try to parse a CV certificate and optionally the corresponding certificate
  * description*/
 static int
@@ -3723,6 +3768,7 @@ test_cv_cert_parsing(const struct cv_cert tc)
     CVC_CERTIFICATE_DESCRIPTION *desc = NULL;
     CVC_CERT_REQUEST *request = NULL;
     CVC_CERT_AUTHENTICATION_REQUEST *authentication_request = NULL;
+    unsigned char *bad_desc = NULL;
     const unsigned char *p;
     int failed = 1;
 
@@ -3743,6 +3789,14 @@ test_cv_cert_parsing(const struct cv_cert tc)
     if (tc.cv_cert && tc.cv_cert_len && tc.cv_cert_desc && tc.cv_cert_desc_len) {
         CHECK(1, 1 == CVC_check_description(cvc_cert, tc.cv_cert_desc, tc.cv_cert_desc_len),
                 "Certificate Description matches Certificate");
+
+        /* A modified description is a mismatch (0), not an error (-1) */
+        bad_desc = OPENSSL_malloc(tc.cv_cert_desc_len);
+        CHECK(0, bad_desc, "Copied Certificate Description");
+        memcpy(bad_desc, tc.cv_cert_desc, tc.cv_cert_desc_len);
+        bad_desc[tc.cv_cert_desc_len - 1] ^= 0xff;
+        CHECK(1, 0 == CVC_check_description(cvc_cert, bad_desc, tc.cv_cert_desc_len),
+                "Modified Certificate Description doesn't match Certificate");
     }
 
     if (tc.cv_cert_request && tc.cv_cert_request_len) {
@@ -3775,6 +3829,8 @@ err:
         }
     }
 
+    if (bad_desc)
+        OPENSSL_free(bad_desc);
     if (desc)
         CVC_CERTIFICATE_DESCRIPTION_free(desc);
     if (cvc_cert)
@@ -3808,6 +3864,12 @@ test_parsing(void)
     printf("  EF.CardAccess              %s", verbose ? "\n" : " ");
     for (i = 0; i<(sizeof ef_cardaccess_files)/sizeof(*ef_cardaccess_files); i++) {
         failed += test_ef_cardaccess_parsing(ef_cardaccess_files[i]);
+    }
+    TESTEND;
+
+    printf("  Machine Readable Zone      %s", verbose ? "\n" : " ");
+    for (i = 0; i<(sizeof mrz_tests)/sizeof(*mrz_tests); i++) {
+        failed += test_mrz_encoding(mrz_tests[i]);
     }
     TESTEND;
 

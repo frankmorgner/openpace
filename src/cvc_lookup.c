@@ -108,10 +108,18 @@ static int CVC_find_chr_in_directory(const unsigned char *chr, size_t chr_len,
         const char *dir, CVC_CERT **cv_certificate)
 {
     int ok = 0, r;
+    size_t i;
     char path[1024];
 
     if (!is_chr(chr, chr_len))
         goto err;
+
+    /* The holder mnemonic may contain any printable character, but the
+     * reference is used as file name and must not lead out of dir */
+    for (i = 0; i < chr_len; i++) {
+        if (chr[i] == '/' || chr[i] == '\\' || chr[i] == ':')
+            goto err;
+    }
 
     if(strlen(dir)+1+chr_len+5 > sizeof path)
         goto err;

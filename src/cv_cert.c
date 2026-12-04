@@ -388,8 +388,12 @@ CVC_d2i_CVC_CERT(CVC_CERT **cert, const unsigned char **in, long len)
     return ret;
 
 err:
-    if(ret && !cert) {
+    if (ret) {
+        /* Behave like d2i_CVC_CERT() on failure: free the rejected
+         * certificate and don't leave a pointer to it in *cert */
         CVC_CERT_free(ret);
+        if (cert)
+            *cert = NULL;
     }
 
     return NULL;
@@ -538,6 +542,7 @@ CVC_pubkey2rsa(const CVC_PUBKEY *public_key, EVP_PKEY *out)
 {
     int ok = 0;
     RSA *rsa = NULL;
+    const BIGNUM *n, *e;
 
     if (!out || !public_key)
         goto err;
@@ -558,6 +563,12 @@ CVC_pubkey2rsa(const CVC_PUBKEY *public_key, EVP_PKEY *out)
                     NULL), NULL),
             "Internal error");
 
+    /* reject degenerate keys, e.g. with e = 1 every padded hash is its own
+     * signature */
+    RSA_get0_key(rsa, &n, &e, NULL);
+    check(BN_is_odd(n) && BN_is_odd(e) && !BN_is_one(e),
+            "Invalid public key");
+
     ok = EVP_PKEY_set1_RSA(out, rsa);
 
 err:
@@ -571,7 +582,7 @@ int
 CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
         BN_CTX *bn_ctx, EVP_PKEY *key)
 {
-    EC_KEY *ec = NULL;
+    EC_KEY *ec = NULL, *tmp = NULL;
     const EC_GROUP *group;
     EC_POINT *point = NULL;
     int ok = 0;
@@ -616,6 +627,11 @@ CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
         ec = EVP_PKEY_get1_EC_KEY(key);
         check(ec, "Failed to extract domain parameters");
 
+        /* Validate the public point with a copy of the key, so that key is
+         * left unchanged if the point is rejected. */
+        tmp = EC_KEY_dup(ec);
+        check(tmp, "Failed to copy domain parameters");
+
         group = EC_KEY_get0_group(ec);
         point = EC_POINT_new(group);
         check(point
@@ -623,8 +639,9 @@ CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
                     ASN1_STRING_get0_data(public_key->cont6),
                     ASN1_STRING_length(public_key->cont6),
                     bn_ctx)
-                && EC_KEY_set_public_key(ec, point)
-                && EC_KEY_check_key(ec),
+                && EC_KEY_set_public_key(tmp, point)
+                && EC_KEY_check_key(tmp)
+                && EC_KEY_set_public_key(ec, point),
                 "Internal error");
 
         ok = 1;
@@ -633,6 +650,8 @@ CVC_pubkey2eckey(int all_parameters, const CVC_PUBKEY *public_key,
 err:
     if (point)
         EC_POINT_free(point);
+    if (tmp)
+        EC_KEY_free(tmp);
     if (ec)
         EC_KEY_free(ec);
 
@@ -766,7 +785,7 @@ CVC_verify_authentication_request_signatures(EAC_CTX *ctx,
     unsigned char *request = NULL;
     int request_len;
     BUF_MEM *outer_signature = NULL, *data = NULL;
-    const CVC_CERT *trust_anchor = NULL;
+    CVC_CERT *trust_anchor = NULL;
 
     if (!ctx || !ctx->ta_ctx || !ctx->ta_ctx->lookup_cvca_cert || !authentication
             || !authentication->request || !authentication->outer_signature
@@ -819,6 +838,8 @@ err:
         BUF_MEM_free(data);
     if (outer_signature)
         BUF_MEM_free(outer_signature);
+    if (trust_anchor)
+        CVC_CERT_free(trust_anchor);
 
     return r;
 }
@@ -1089,29 +1110,34 @@ certificate_description_print(BIO *bio,
         return 0;
 
     if (!BIO_indent(bio, indent, 80)
-            || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[0],
-                ASN1_STRING_get0_data(desc->issuerName)))
+            || !BIO_printf(bio, "%s\t", cert_desc_field_strings[0])
+            || 0 > ASN1_STRING_print_ex(bio, desc->issuerName, ASN1_STRFLGS_RFC2253)
+            || !BIO_puts(bio, "\n"))
         return 0;
     if (desc->issuerURL) {
         if (!BIO_indent(bio, indent, 80)
-                || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[1],
-                    ASN1_STRING_get0_data(desc->issuerURL)))
+                || !BIO_printf(bio, "%s\t", cert_desc_field_strings[1])
+                || 0 > ASN1_STRING_print_ex(bio, desc->issuerURL, ASN1_STRFLGS_RFC2253)
+                || !BIO_puts(bio, "\n"))
             return 0;
     }
     if (!BIO_indent(bio, indent, 80)
-            || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[2],
-                ASN1_STRING_get0_data(desc->subjectName)))
+            || !BIO_printf(bio, "%s\t", cert_desc_field_strings[2])
+            || 0 > ASN1_STRING_print_ex(bio, desc->subjectName, ASN1_STRFLGS_RFC2253)
+            || !BIO_puts(bio, "\n"))
         return 0;
     if (desc->subjectURL) {
         if (!BIO_indent(bio, indent, 80)
-                || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[3],
-                    ASN1_STRING_get0_data(desc->subjectURL)))
+                || !BIO_printf(bio, "%s\t", cert_desc_field_strings[3])
+                || 0 > ASN1_STRING_print_ex(bio, desc->subjectURL, ASN1_STRFLGS_RFC2253)
+                || !BIO_puts(bio, "\n"))
             return 0;
     }
     if (desc->redirectURL) {
         if (!BIO_indent(bio, indent, 80)
-                || !BIO_printf(bio, "%s\t%s\n", cert_desc_field_strings[4],
-                    ASN1_STRING_get0_data(desc->redirectURL)))
+                || !BIO_printf(bio, "%s\t", cert_desc_field_strings[4])
+                || 0 > ASN1_STRING_print_ex(bio, desc->redirectURL, ASN1_STRFLGS_RFC2253)
+                || !BIO_puts(bio, "\n"))
             return 0;
     }
     if (desc->commCertificates) {
@@ -1123,7 +1149,8 @@ certificate_description_print(BIO *bio,
             for (i = 0; i < count; i++) {
                 s = sk_value((_STACK*) desc->commCertificates->values, i);
                 if (!BIO_puts(bio, "\n")
-                        || !BIO_dump_indent(bio, (const char *) ASN1_STRING_get0_data(s), ASN1_STRING_length(s), indent+2))
+                        || !BIO_indent(bio, indent+2, 80)
+                        || 0 > ASN1_STRING_print_ex(bio, s, ASN1_STRFLGS_RFC2253))
                     return 0;
             }
         }
@@ -1133,9 +1160,9 @@ certificate_description_print(BIO *bio,
     if (nid == NID_id_plainFormat) {
         if (desc->termsOfUsage) {
             if (!BIO_indent(bio, indent, 80)
-                    || !BIO_printf(bio, "%s\n%.*s\n", cert_desc_field_strings[5],
-                        ASN1_STRING_length(desc->termsOfUsage),
-                        ASN1_STRING_get0_data(desc->termsOfUsage)))
+                    || !BIO_printf(bio, "%s\n", cert_desc_field_strings[5])
+                    || 0 > ASN1_STRING_print_ex(bio, desc->termsOfUsage, ASN1_STRFLGS_RFC2253)
+                    || !BIO_puts(bio, "\n"))
                 return 0;
         }
         ret = 1;
@@ -1242,6 +1269,8 @@ CVC_check_description(const CVC_CERT *cv, const unsigned char *cert_desc_in,
         /* Compare it with the hash in the certificate */
         if (!memcmp(desc_hash->data, ASN1_STRING_get0_data(hash_check), desc_hash->length))
             ret = 1;
+        else
+            ret = 0;
     } else
         ret = 0;
 
@@ -1261,7 +1290,10 @@ static int CVC_eckey2pubkey(int all_parameters,
     BIGNUM *a_bn = NULL, *b_bn = NULL, *bn = NULL;
     BUF_MEM *Y_buf = NULL, *G_buf = NULL;
 
-    check(out && key && bn_ctx, "Invalid Arguments");
+    if (!out || !key || !bn_ctx) {
+        log_err("Invalid Arguments");
+        return 0;
+    }
 
     BN_CTX_start(bn_ctx);
     ec = EVP_PKEY_get1_EC_KEY(key);
@@ -1550,6 +1582,10 @@ EAC_ec_key_from_asn1(EC_KEY **key, ASN1_OCTET_STRING *p, ASN1_OCTET_STRING *a,
 
         if (!EC_KEY_set_public_key(tmp, pub_point))
             goto err;
+
+        /* reject the point at infinity and points that are not on the curve
+         * or not in the subgroup generated by the base point */
+        check(EC_KEY_check_key(tmp), "Invalid public key");
     }
 
     if (!*key)

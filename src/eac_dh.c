@@ -106,18 +106,22 @@ init_dh(DH ** dh, int standardizedDomainParameters)
     } else {
         /*Note: this could be something not matching standardizedDomainParameters */
         tmp = *dh;
+
+        /* Only parameters supplied by the caller need to be checked. The
+         * standardized domain parameters are OpenSSL's built-in constants;
+         * running the primality tests on them for every reference (e.g. each
+         * SecurityInfo of an EF.CardAccess) only wastes CPU time. */
+        if (!DH_check(tmp, &i))
+            goto err;
+
+        /* RFC 5114 parameters do not use safe primes and OpenSSL does not know
+         * how to deal with generator other then 2 or 5. Therefore we have to
+         * ignore some of the checks */
+        i &= ~DH_CHECK_P_NOT_SAFE_PRIME;
+        i &= ~DH_UNABLE_TO_CHECK_GENERATOR;
+
+        check(!i, "Bad DH key");
     }
-
-    if (!DH_check(tmp, &i))
-        goto err;
-
-    /* RFC 5114 parameters do not use safe primes and OpenSSL does not know
-     * how to deal with generator other then 2 or 5. Therefore we have to
-     * ignore some of the checks */
-    i &= ~DH_CHECK_P_NOT_SAFE_PRIME;
-    i &= ~DH_UNABLE_TO_CHECK_GENERATOR;
-
-    check(!i, "Bad DH key");
 
     *dh = tmp;
 
@@ -139,9 +143,9 @@ DH_check_pub_key_rfc(const DH *dh, const BIGNUM *pub_key, BN_CTX *ctx,
     int ok = 0;
     const BIGNUM *p, *q, *g;
 
-    check((dh && pub_key && ret), "Invalid arguments");
-
     BN_CTX_start(ctx);
+
+    check((dh && pub_key && ret), "Invalid arguments");
 
     DH_get0_pqg(dh, &p, &q, &g);
 
@@ -218,7 +222,7 @@ DH_get_order(const DH *dh, BN_CTX *ctx)
     BIGNUM *order = NULL, *bn = NULL;
     const BIGNUM *p, *g;
 
-    check(dh && ctx, "Invalid argument");
+    check_return(dh && ctx, "Invalid argument");
 
     BN_CTX_start(ctx);
 

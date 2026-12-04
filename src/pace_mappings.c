@@ -77,9 +77,9 @@ dh_gm_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     DH *static_key = NULL, *ephemeral_key = NULL;
     const BIGNUM *p, *q, *g;
 
-    check(ctx && ctx->static_key && s && ctx->ka_ctx, "Invalid arguments");
-
     BN_CTX_start(bn_ctx);
+
+    check(ctx && ctx->static_key && s && ctx->ka_ctx, "Invalid arguments");
 
     static_key = EVP_PKEY_get1_DH(ctx->static_key);
     if (!static_key)
@@ -89,6 +89,9 @@ dh_gm_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     bn_s = BN_bin2bn((unsigned char *) s->data, s->length, bn_s);
     if (!bn_s)
         goto err;
+    /* The nonce is derived from the password and from data chosen by the
+     * peer, compute g^s in constant time */
+    BN_set_flags(bn_s, BN_FLG_CONSTTIME);
 
     /* complete the DH and convert the result to a BIGNUM */
     mem_h = dh_compute_key(ctx->static_key, in, bn_ctx);
@@ -164,12 +167,12 @@ dh_im_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
     const BIGNUM *p, *g;
     DH *static_key = NULL, *ephemeral_key = NULL;
 
+    BN_CTX_start(bn_ctx);
+
     check((ctx && in && ctx->ka_ctx), "Invalid arguments");
     if (in->length < (size_t) EVP_CIPHER_key_length(ctx->ka_ctx->cipher)
             || !ctx->static_key)
         goto err;
-
-    BN_CTX_start(bn_ctx);
 
     static_key = EVP_PKEY_get1_DH(ctx->static_key);
     if (!static_key)
@@ -299,8 +302,10 @@ ecdh_gm_compute_key(PACE_CTX * ctx, const BUF_MEM * s, const BUF_MEM * in,
 
     /* map to new generator */
     ecp_g = EC_POINT_new(group);
-    /* g' = g*s + h*1 */
-    if (!EC_POINT_mul(group, ecp_g, bn_s, ecp_h, BN_value_one(), bn_ctx))
+    /* g' = g*s + h. OpenSSL multiplies in constant time only with a single
+     * scalar, so h is added separately */
+    if (!EC_POINT_mul(group, ecp_g, bn_s, NULL, NULL, bn_ctx)
+            || !EC_POINT_add(group, ecp_g, ecp_g, ecp_h, bn_ctx))
         goto err;
 
     /* Initialize ephemeral parameters with parameters from the static key */

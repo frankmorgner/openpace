@@ -66,7 +66,9 @@ extern "C" {
 /** @brief Type of the secret */
 enum s_type {
     /** @brief MRZ is the Machine Readable Zone, printed on the card, encoding
-     * the personal information of the user */
+     * the personal information of the user. All lines of the MRZ are
+     * concatenated without separators, which yields 90 (TD1, e.g. ID card),
+     * 72 (TD2) or 88 (TD3, e.g. passport) characters */
     PACE_MRZ = 1,
     /** @brief CAN is the Card access number printed on the card */
     PACE_CAN,

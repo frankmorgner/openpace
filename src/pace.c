@@ -143,6 +143,8 @@ PACE_STEP3B_generate_ephemeral_key(EAC_CTX * ctx)
 {
     check_return((ctx && ctx->pace_ctx), "Invalid arguments");
 
+    if (ctx->pace_ctx->my_eph_pubkey)
+        BUF_MEM_free(ctx->pace_ctx->my_eph_pubkey);
     ctx->pace_ctx->my_eph_pubkey = KA_CTX_generate_key(ctx->pace_ctx->ka_ctx,
             ctx->bn_ctx);
 

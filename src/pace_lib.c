@@ -77,9 +77,17 @@ encoded_secret(const PACE_SEC * pi);
 #define MRZ_SERIALNUMBER_LEN    (9+1)
 #define MRZ_DATEOFBIRTH_LEN     (6+1)
 #define MRZ_DATEOFEXPIRY_LEN    (6+1)
-#define MRZ_SERIALNUMBER_OFF    5
-#define MRZ_DATEOFBIRTH_OFF     30
-#define MRZ_DATEOFEXPIRY_OFF    38
+/* ICAO Doc 9303 TD1: three lines of 30 characters */
+#define MRZ_TD1_LEN             (3*30)
+#define MRZ_TD1_SERIALNUMBER_OFF    5
+#define MRZ_TD1_DATEOFBIRTH_OFF     30
+#define MRZ_TD1_DATEOFEXPIRY_OFF    38
+/* ICAO Doc 9303 TD2 and TD3: two lines of 36 or 44 characters. The second
+ * line starts with the document number, offsets are relative to that line. */
+#define MRZ_TD2_LEN             (2*36)
+#define MRZ_TD3_LEN             (2*44)
+#define MRZ_LINE2_DATEOFBIRTH_OFF   13
+#define MRZ_LINE2_DATEOFEXPIRY_OFF  21
 /**
  * @brief Encodes the Machine readable zone according to TR-03110 table A.3
  *
@@ -176,18 +184,41 @@ encoded_mrz(const char *in, size_t len)
 {
     const char *serial, *dob, *doe;
     BUF_MEM *cat = NULL, *out = NULL;
+    size_t i;
 
     check(in, "Invalid arguments");
 
-    /* Parse MRZ */
-    check((len >= MRZ_SERIALNUMBER_OFF + MRZ_SERIALNUMBER_LEN
-            && len >= MRZ_DATEOFBIRTH_OFF + MRZ_DATEOFBIRTH_LEN
-            && len >= MRZ_DATEOFEXPIRY_OFF + MRZ_DATEOFEXPIRY_LEN),
-           "Invalid data");
+    /* Parse MRZ. The position of the data depends on the format of the
+     * document, which is identified by the length of its MRZ. Reading an MRZ
+     * with the offsets of a different format would derive the password from
+     * public data such as the name of the holder. */
+    switch (len) {
+        case MRZ_TD1_LEN:
+            serial = in + MRZ_TD1_SERIALNUMBER_OFF;
+            dob = in + MRZ_TD1_DATEOFBIRTH_OFF;
+            doe = in + MRZ_TD1_DATEOFEXPIRY_OFF;
+            break;
 
-    serial = in + MRZ_SERIALNUMBER_OFF;
-    dob = in + MRZ_DATEOFBIRTH_OFF;
-    doe = in + MRZ_DATEOFEXPIRY_OFF;
+        case MRZ_TD2_LEN:
+        case MRZ_TD3_LEN:
+            serial = in + len/2;
+            dob = serial + MRZ_LINE2_DATEOFBIRTH_OFF;
+            doe = serial + MRZ_LINE2_DATEOFEXPIRY_OFF;
+            break;
+
+        default:
+            log_err("Invalid data");
+            goto err;
+    }
+ 
+    /* The MRZ consists of A..Z, 0..9 and the filler character only. Anything
+     * else, e.g. a line separator, would shift the data and the length */
+    for (i = 0; i < len; i++) {
+        check((('A' <= in[i] && in[i] <= 'Z')
+                    || ('0' <= in[i] && in[i] <= '9')
+                    || in[i] == '<'),
+                "Invalid data");
+    }
 
     /* Concatenate Serial Number || Date of Birth || Date of Expiry */
     cat = BUF_MEM_create(MRZ_SERIALNUMBER_LEN + MRZ_DATEOFBIRTH_LEN +

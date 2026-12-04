@@ -183,6 +183,9 @@ TA_CTX_set_parameters(TA_CTX *ctx, const CVC_CERT *cert,
         check(pub, "Failed to create public key");
         check(CVC_pubkey2pkey(cert, bn_ctx, pub),
                 "Failed to extract public key");
+        /* pub is a new object, so the current key has to be freed. */
+        if (ctx->pub_key)
+            EVP_PKEY_free(ctx->pub_key);
     } else {
         /* ctx->pub might be NULL (in case of a CVCA certificate). */
         pub = CVC_pubkey2pkey(cert, bn_ctx, ctx->pub_key);
@@ -291,6 +294,10 @@ TA_CTX_import_certificate(TA_CTX *ctx, const CVC_CERT *next_cert,
             OBJ_obj2nid(trust_anchor->body->public_key->oid), ctx->pub_key);
     check((i > 0), "Could not verify current signature");
 
+    /* Only a certificate with a usable public key becomes part of the chain */
+    check(TA_CTX_set_parameters(ctx, next_cert, bn_ctx),
+            "Could not use certificate's public key");
+
     /* Certificate has been verified as next part of the chain */
     if (ctx->current_cert) {
         if (trust_anchor == ctx->current_cert)
@@ -310,7 +317,7 @@ TA_CTX_import_certificate(TA_CTX *ctx, const CVC_CERT *next_cert,
             goto err;
     }
 
-    ok = TA_CTX_set_parameters(ctx, next_cert, bn_ctx);
+    ok = 1;
 
 err:
     if (trust_anchor && trust_anchor != ctx->current_cert
@@ -329,16 +336,22 @@ TA_CTX_set_trust_anchor(TA_CTX *ctx, const CVC_CERT *trust_anchor,
 
     check(ctx, "Invalid Parameters");
 
+    /* Certificates verified with the previous trust anchor are not valid for
+     * the new one, even if setting it fails below. */
+    if (ctx->current_cert) {
+        CVC_CERT_free(ctx->current_cert);
+        ctx->current_cert = NULL;
+    }
+    if (ctx->new_trust_anchor) {
+        CVC_CERT_free(ctx->new_trust_anchor);
+        ctx->new_trust_anchor = NULL;
+    }
+
     if (ctx->trust_anchor)
         CVC_CERT_free(ctx->trust_anchor);
     ctx->trust_anchor = CVC_CERT_dup(trust_anchor);
     if (!ctx->trust_anchor)
         goto err;
-
-    if (ctx->current_cert) {
-        CVC_CERT_free(ctx->current_cert);
-        ctx->current_cert = NULL;
-    }
 
     ok = TA_CTX_set_parameters(ctx, trust_anchor, bn_ctx);
 

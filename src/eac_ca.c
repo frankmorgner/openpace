@@ -222,10 +222,10 @@ CA_get_pubkey(const EAC_CTX *ctx,
     /* The key agreement is done with the domain parameters of ctx, which may
      * come from the unsigned EF.CardAccess. The public key is only authentic
      * together with the domain parameters it was signed with. */
-    check(ctx->ca_ctx->ka_ctx && ctx->ca_ctx->ka_ctx->key
+    if (!(ctx->ca_ctx->ka_ctx && ctx->ca_ctx->ka_ctx->key
             && EVP_PKEY_cmp_parameters(ctx->ca_ctx->ka_ctx->key,
-                signed_ctx->ca_ctx->ka_ctx->key) == 1,
-            "Domain parameters do not match EF.CardSecurity");
+                signed_ctx->ca_ctx->ka_ctx->key) == 1))
+        goto err;
 
     pubkey = get_pubkey(signed_ctx->ca_ctx->ka_ctx->key, signed_ctx->bn_ctx);
 
@@ -305,26 +305,30 @@ err:
 int
 CA_STEP6_derive_keys(EAC_CTX *ctx, const BUF_MEM *nonce, const BUF_MEM *token)
 {
-    int rv = -1;
+    int rv = 0;
 
     check((ctx && ctx->ca_ctx), "Invalid arguments");
 
     if (!KA_CTX_derive_keys(ctx->ca_ctx->ka_ctx, nonce, ctx->md_ctx))
         goto err;
 
-    rv = verify_authentication_token(ctx->ca_ctx->protocol,
-            ctx->ca_ctx->ka_ctx,
-            ctx->bn_ctx, ctx->tr_version, token);
-    check(rv >= 0, "Failed to verify authentication token");
+    /* verify_authentication_token() returns -1 if the token could not be
+     * computed, which must not be passed on as non-zero (i.e. success) */
+    check(verify_authentication_token(ctx->ca_ctx->protocol,
+                ctx->ca_ctx->ka_ctx,
+                ctx->bn_ctx, ctx->tr_version, token) == 1,
+            "Failed to verify authentication token");
 
     /* PACE, TA and CA were successful. Update the trust anchor! */
-    if (rv && ctx->ta_ctx) {
+    if (ctx->ta_ctx) {
         if (ctx->ta_ctx->new_trust_anchor) {
             CVC_CERT_free(ctx->ta_ctx->trust_anchor);
             ctx->ta_ctx->trust_anchor = ctx->ta_ctx->new_trust_anchor;
             ctx->ta_ctx->new_trust_anchor = NULL;
         }
     }
+
+    rv = 1;
 
 err:
     return rv;
